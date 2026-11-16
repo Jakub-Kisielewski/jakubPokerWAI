@@ -49,6 +49,15 @@ def generatePreFlopCards():
 
 PRE_FLOP_HAND_RANGE = generatePreFlopCards()
 
+def safe_raise(state: GameState, amount, to_call: int) -> Action:
+    """Raise by `amount`, never by 0 or less (Action.raise_by rejects that).
+
+    Falls back to calling/checking if we can't actually raise."""
+    if state.my_player.chips_in_stack <= to_call:
+        return Action.call() if to_call > 0 else Action.check()
+    amount = max(int(amount), state.min_raise, 1)
+    return Action.raise_by(amount)
+
 def defaultAI(state: GameState) -> Action:
     to_call = max(player.chips_bet for player in state.players) - state.my_player.chips_bet
 
@@ -77,7 +86,7 @@ def defaultAI(state: GameState) -> Action:
 
             if current_strength >= 0.40:
                 if current_strength >= 0.60 and to_call == 0:
-                    return Action.raise_by(state.big_blind * 3)
+                    return safe_raise(state, state.big_blind * 3, to_call)
                 return Action.call() if to_call > 0 else Action.check()
 
             # profitable draw check
@@ -92,7 +101,7 @@ def defaultAI(state: GameState) -> Action:
 
             if equity > pot_odds:
                 if equity > 0.5 and to_call == 0:
-                    return Action.raise_by(state.big_blind * 2)
+                    return safe_raise(state, state.big_blind * 2, to_call)
                 return Action.call() if to_call > 0 else Action.check()
 
             return Action.check() if to_call == 0 else Action.fold()
@@ -160,7 +169,7 @@ def count_outs(hole_cards, community_cards):
 
 def playPreFlop(state: GameState, is_edward: bool, is_premium_hand: bool, is_pair: bool, is_suited_connector: bool, to_call: int):
     if is_edward:
-        return Action.raise_by(state.my_player.chips_in_stack)
+        return safe_raise(state, state.my_player.chips_in_stack, to_call)
 
     if is_premium_hand:
         raise_amount = 0
@@ -169,7 +178,7 @@ def playPreFlop(state: GameState, is_edward: bool, is_premium_hand: bool, is_pai
         else:
             raise_amount = max(state.big_blind * 2, to_call * 2)
 
-        return Action.raise_by(raise_amount)
+        return safe_raise(state, raise_amount, to_call)
 
     if is_pair or is_suited_connector:
         if to_call <= state.big_blind * 3:
@@ -182,9 +191,9 @@ def playPreFlop(state: GameState, is_edward: bool, is_premium_hand: bool, is_pai
 def playRiver(state: GameState, to_call: int, hand_strength: float):
     if hand_strength >= 0.9:
         if to_call == 0:
-            return Action.raise_by(state.chips_in_pot // 2)
+            return safe_raise(state, state.chips_in_pot // 2, to_call)
         else:
-            return Action.raise_by(state.chips_in_pot)
+            return safe_raise(state, state.chips_in_pot, to_call)
     elif hand_strength >= 0.3:
         if to_call == 0:
             return Action.check()
